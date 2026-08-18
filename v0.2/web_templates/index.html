@@ -414,6 +414,10 @@
         <h1 class="page-title">결과</h1>
         <p class="page-sub">화자 이름을 수정하고, 프롬프트를 복사하거나 EXAONE으로 바로 요약을 생성하세요.</p>
 
+        <div id="diarizationWarning" class="glass-card" style="display:none; background: rgba(251,113,133,0.12); border: 1px solid rgba(251,113,133,0.35);">
+          <p class="caption" style="color: var(--danger); margin:0;">⚠ 이번 결과는 화자 구분 없이 표시됩니다. 녹음 종료 후 전체 재처리(화자분리)가 실패해 실시간 임시 전사만 남은 상태이며, 모든 발화가 하나의 화자로 표시됩니다. 원본 녹음이 남아있다면 "파일로 처리" 모드로 다시 돌려보세요.</p>
+        </div>
+
         <div class="glass-card">
           <h3>화자 이름 (필요하면 실제 이름으로 수정 후 적용)</h3>
           <div id="speakerRows"></div>
@@ -816,10 +820,17 @@ async function startRecording() {
       partialEl.id = "livePartial";
       partialEl.className = "line";
       partialEl.style.color = "var(--muted)";
+      partialEl.style.fontStyle = "italic";
       log.insertBefore(partialEl, log.firstChild);
     }
     const lv = d.levels || {};
-    if (!lines.length) {
+    if (d.partial) {
+      // Vosk 실시간 부분 자막 — Whisper 최종 청크를 기다리지 않고 바로 보여주는
+      // 빠른 미리보기다. Whisper 확정 결과보다 정확도가 뚜렷이 낮아서, 아래 확정
+      // 줄과 헷갈리지 않도록 라벨/스타일로 분명히 구분한다.
+      partialEl.style.display = "";
+      partialEl.innerHTML = `⏳ 빠른 미리보기(부정확할 수 있음): ${escapeHtml(d.partial)}`;
+    } else if (!lines.length) {
       if (!lv.whisper_ready) {
         partialEl.style.display = "";
         partialEl.textContent = "Whisper 모델을 준비하는 중입니다. 첫 받아적기는 조금 뒤에 나타납니다.";
@@ -830,9 +841,6 @@ async function startRecording() {
         partialEl.style.display = "";
         partialEl.textContent = "듣는 중입니다. 말하면 몇 초 뒤에 문장이 위에 붙습니다.";
       }
-    } else if (d.partial) {
-      partialEl.style.display = "";
-      partialEl.innerHTML = `받아적는 중: ${escapeHtml(d.partial)}`;
     } else {
       partialEl.style.display = "none";
       partialEl.textContent = "";
@@ -944,6 +952,7 @@ function buildPrompt(transcriptLines) {
 
 function loadResult(result) {
   currentResult = result;
+  document.getElementById("diarizationWarning").style.display = result.diarized === false ? "block" : "none";
   const rowsDiv = document.getElementById("speakerRows");
   rowsDiv.innerHTML = "";
   for (const [label, display] of Object.entries(result.display_names)) {

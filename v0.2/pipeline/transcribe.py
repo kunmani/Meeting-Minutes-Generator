@@ -168,6 +168,7 @@ def process_audio_file(audio_file, progress_cb=None, num_speakers=None, hint_ter
         "transcript_text": transcript_text,
         "prompt": prompt,
         "minutes": minutes,
+        "diarized": True,
     }
 
 

@@ -15,8 +15,16 @@ venv/
 *.m4a
 *.pptx
 
+# Runtime-generated config that can hold live secrets (EXAONE API key) or
+# real attendee names/pitch data once the app is actually used.
+**/gui_config.json
+**/speaker_presets.json
+
 # Local editor and build output
 .vscode/
 dist/
 build/
 *.spec
+
+# PyInstaller/VDI 반입용 압축 산출물 (GB급, git에 올리기엔 너무 큼)
+*.zip

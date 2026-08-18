@@ -42,9 +42,18 @@ def init_com_for_thread():
 def list_audio_devices():
     mics = {}
     default_in = sd.default.device[0]
+    hostapis = sd.query_hostapis()
     for info in sd.query_devices():
-        if info["max_input_channels"] > 0 and info["name"] not in mics:
-            mics[info["name"]] = {"index": info["index"], "default": info["index"] == default_in}
+        if info["max_input_channels"] <= 0:
+            continue
+        name = info["name"]
+        is_wasapi = hostapis[info["hostapi"]]["name"] == "Windows WASAPI"
+        existing = mics.get(name)
+        # 같은 물리 마이크가 MME/DirectSound/WASAPI로 중복 등록되는 경우가 많다.
+        # 출력 장치(find_output_device_index)와 동일하게 WASAPI 항목을 우선한다
+        # (지연/안정성이 더 좋고, 루프백 캡처와 API 계열을 맞출 수 있다).
+        if existing is None or (is_wasapi and not existing["is_wasapi"]):
+            mics[name] = {"index": info["index"], "default": info["index"] == default_in, "is_wasapi": is_wasapi}
 
     speakers = {}
     try:
@@ -59,7 +68,9 @@ def list_audio_devices():
         pass
 
     return {
-        "mics": [{"name": name, "index": info["index"], "default": info["default"]} for name, info in mics.items()],
+        "mics": [
+            {"name": name, "index": info["index"], "default": info["default"]} for name, info in mics.items()
+        ],
         "speakers": [{"name": name, "default": is_default} for name, is_default in speakers.items()],
     }
 

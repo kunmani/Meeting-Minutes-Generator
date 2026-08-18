@@ -21,7 +21,7 @@ from .constants import (
 from .devices import init_com_for_thread, level_from_rms, pad_to_length, resample_mono
 from .minutes import build_prompt, build_rolling_prompt, format_transcript_text, generate_minutes, llm_configured
 from .models import get_whisper_model, release_diarize_models
-from .speakers import SpeakerRegistry
+from .streaming_stt import LiveStreamTranscriber
 from .transcribe import process_audio_file, transcribe_live_chunk
 
 
@@ -128,7 +128,9 @@ class LiveMeetingSession:
         self._process_thread = None
         self._stop_event = threading.Event()
 
-        self._registry = SpeakerRegistry()
+        self._stream_transcriber = None
+        self._partial_lock = threading.Lock()
+        self._partial_text = ""
         self._all_transcript_lines = []
         self._elapsed_offset = 0.0
         self._latest_minutes = None
@@ -172,6 +174,17 @@ class LiveMeetingSession:
                     self.on_error(f"Whisper 모델을 준비하지 못했습니다: {e}")
 
         threading.Thread(target=_warm_whisper, daemon=True).start()
+
+        if self.capture_mic:
+            def _init_stream_transcriber():
+                try:
+                    transcriber = LiveStreamTranscriber(sample_rate=self.sample_rate)
+                    self._stream_transcriber = transcriber if transcriber.available else None
+                except Exception:
+                    self._stream_transcriber = None
+
+            threading.Thread(target=_init_stream_transcriber, daemon=True).start()
+
         self._open_recording()
         try:
             if self.capture_mic:
@@ -266,6 +279,27 @@ class LiveMeetingSession:
             "stt_lines": len(self._all_transcript_lines),
         }
 
+    def streaming_available(self):
+        return bool(self._stream_transcriber is not None and self._stream_transcriber.available)
+
+    def get_partial(self):
+        with self._partial_lock:
+            return self._partial_text
+
+    def _feed_partial(self, block):
+        """마이크 블록을 Vosk에 흘려 넣어 부분 자막(빠른 미리보기)만 갱신한다.
+        최종 전사는 항상 Whisper 결과(청크 처리/재처리)가 담당하고, 여기서 나온
+        finals는 화면에 쓰지 않는다."""
+        transcriber = self._stream_transcriber
+        if transcriber is None:
+            return
+        try:
+            _, partial = transcriber.feed(block)
+        except Exception:
+            return
+        with self._partial_lock:
+            self._partial_text = partial
+
     def _mic_callback(self, indata, frames, time_info, status):
         rms = float(np.sqrt(np.mean(np.square(indata)))) if len(indata) else 0.0
         self._mic_level = 0.55 * self._mic_level + 0.45 * rms
@@ -314,6 +348,8 @@ class LiveMeetingSession:
             try:
                 kind, block = self._audio_queue.get(timeout=min(0.5, max(0.01, remaining)))
                 (mic_blocks if kind == "mic" else loop_blocks).append(block)
+                if kind == "mic":
+                    self._feed_partial(block)
             except queue.Empty:
                 pass
 
@@ -449,6 +485,14 @@ class LiveMeetingSession:
             self._process_thread.join(timeout=15)
         self._close_recording()
         self._restore_torch_threads()
+        if self._stream_transcriber is not None:
+            try:
+                self._stream_transcriber.finish()
+            except Exception:
+                pass
+            self._stream_transcriber = None
+        with self._partial_lock:
+            self._partial_text = ""
 
     def stop(self):
         self.stop_capture()
@@ -490,15 +534,19 @@ class LiveMeetingSession:
         return self.build_result()
 
     def build_result(self):
+        """녹음 종료 후 전체 재처리(process_audio_file)가 실패했을 때만 쓰는 폴백.
+        실시간 경로는 화자분리를 하지 않으므로(모든 줄이 speaker_name="화자1" 고정)
+        진짜 화자 구분 없이 임시 전사만 담는다 — diarized=False로 그 사실을 알린다."""
         transcript_text = format_transcript_text(self._all_transcript_lines)
         prompt = build_prompt(transcript_text)
-        pitch_by_label = self._registry.pitch_summary()
-        display_names = {name: name for name in pitch_by_label}
+        speakers = sorted({line[2] for line in self._all_transcript_lines})
+        display_names = {name: name for name in speakers}
         return {
             "display_names": display_names,
-            "pitch_by_label": pitch_by_label,
+            "pitch_by_label": {},
             "transcript_lines": list(self._all_transcript_lines),
             "transcript_text": transcript_text,
             "prompt": prompt,
             "minutes": self._latest_minutes,
+            "diarized": False,
         }

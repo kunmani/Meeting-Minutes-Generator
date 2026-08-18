@@ -14,16 +14,19 @@ ROLLING_RECENT_LINE_COUNT = 40
 LOOPBACK_SAMPLE_RATE = 48000
 LOOPBACK_BLOCK_FRAMES = 2048
 
-SILENCE_RMS_THRESHOLD = 0.002
-MIN_CHUNK_SECONDS = 2.5
-SILENCE_HOLD_SECONDS = 0.6
 # 실시간 화면은 짧은 STT만. 화자분리는 녹음 종료 후 전체 파일에 한 번 돌린다.
-LIVE_CHUNK_SECONDS = 2.5
-LIVE_MIN_CHUNK_SECONDS = 1.0
+# 2.5초는 지연은 짧지만 Whisper가 참고할 문맥이 너무 적어 확정 줄 정확도가 떨어졌다.
+# Vosk 부분 자막이 그 사이 공백을 메워주니, 체감 지연을 크게 늘리지 않는 선에서
+# 4초로 늘려 문맥을 조금 더 준다 (예전에 15초→6초로 줄였던 것과 반대 방향 조정).
+LIVE_CHUNK_SECONDS = 4.0
 LIVE_OVERLAP_SECONDS = 0.8
 LIVE_STT_BEAM_SIZE = 5
 # 청크 전체를 버릴지 판단할 때 쓰는 최소 에너지. 이보다 낮으면 무음으로 보고 Whisper를 안 돌린다.
 SPEECH_RMS_MIN = 0.0012
+
+# 실시간 부분 자막(streaming partial caption)용 Vosk 한국어 소형 모델.
+# download_vosk_model.py로 받으며, 모델이 없으면 부분 자막 없이(최종 Whisper 결과만) 동작한다.
+VOSK_MODEL_NAME = "vosk-model-small-ko-0.22"
 
 # Whisper initial_prompt는 '이전 대사'처럼 보여야 한다. 지시문은 그대로 읽어버리는 경우가 많다.
 STT_PROMPT_MAX_CHARS = 220

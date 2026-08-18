@@ -49,11 +49,24 @@ def get_whisper_model(batch=False):
             return _whisper_model
         with _model_lock:
             if _whisper_model is None:
+                import numpy as np
                 from faster_whisper import WhisperModel
 
-                _whisper_model = WhisperModel("large-v3", device="cuda", compute_type="float16")
-                _whisper_cpu_threads = None
-            return _whisper_model
+                try:
+                    candidate = WhisperModel("large-v3", device="cuda", compute_type="float16")
+                    # WhisperModel(...) 생성자는 cuBLAS/cuDNN이 없어도 그냥 성공한다 —
+                    # 실제 CUDA 커널 로드는 추론을 처음 돌릴 때 지연 발생한다. GPU 장치는
+                    # 잡히는데(get_cuda_device_count > 0) DLL이 없거나 깨져 있으면
+                    # 아래 "warm-up" 추론에서 실패하는데, 여기서 잡아야 CPU로 안전하게
+                    # 대체할 수 있다 (안 그러면 실제 회의 처리 도중에 죽는다).
+                    segments, _ = candidate.transcribe(np.zeros(16000, dtype=np.float32), language="ko", beam_size=1)
+                    list(segments)
+                    _whisper_model = candidate
+                    _whisper_cpu_threads = None
+                except Exception:
+                    _whisper_model = None
+            if _whisper_model is not None:
+                return _whisper_model
 
     want = _cpu_whisper_threads(batch)
     if _whisper_model is not None and _whisper_cpu_threads == want:

@@ -60,6 +60,7 @@ def _result_to_json(result):
         ],
         "prompt": result["prompt"],
         "minutes": result.get("minutes"),
+        "diarized": result.get("diarized", True),
     }
 
 
@@ -507,8 +508,8 @@ def api_live_poll(session_id):
         }
     payload["levels"] = entry["session"].get_levels()
     payload["chunk_seconds"] = entry["session"].chunk_seconds
-    payload["partial"] = ""
-    payload["streaming"] = False
+    payload["partial"] = entry["session"].get_partial()
+    payload["streaming"] = entry["session"].streaming_available()
     return jsonify(payload)
 
 
