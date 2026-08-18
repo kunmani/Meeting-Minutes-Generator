@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+.claude/*.lock
+
+# Local runtime assets and generated files
+**/models/
+**/ffmpeg_bin/
+**/web_uploads/
+**/meeting_history/
+*.wav
+*.mp3
+*.m4a
+*.pptx
+
+# Local editor and build output
+.vscode/
+dist/
+build/
+*.spec

@@ -1,0 +1,18 @@
+# v0.2 실행에 필요한 Python 패키지.
+# 정확한 버전은 개발 PC의 동작 환경에 맞춰 이후 핀해도 된다.
+flask
+pywebview
+librosa
+numpy
+requests
+sounddevice
+soundcard
+soundfile
+faster-whisper
+python-pptx
+pyannote.audio
+reportlab
+scipy
+pywin32
+huggingface_hub
+vosk

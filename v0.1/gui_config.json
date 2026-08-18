@@ -1,0 +1,8 @@
+{
+  "exaone_api_url": "",
+  "exaone_api_key": "",
+  "ollama_host": "http://localhost:11434",
+  "ollama_model": "qwen3:8b",
+  "mic_device": "2",
+  "speaker_device": "Speaker(Realtek(R) Audio)"
+}
